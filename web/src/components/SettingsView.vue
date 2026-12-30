@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { api, ApiError, type Feed, type Settings, type Tree } from '../api'
 import { ACTIONS, conflicts, displayKey, keyName, type Action } from '../keys'
-import { groupFeeds } from '../views'
+import { bookmarkletFor, groupFeeds } from '../views'
 
 const props = defineProps<{ tree: Tree | null; settings: Settings }>()
 const emit = defineEmits<{ treeChanged: []; settingsChanged: [settings: Settings]; back: [] }>()
@@ -148,7 +148,7 @@ async function deleteCategory(id: number, title: string) {
 }
 
 // ---- 動作 ----
-async function save(patch: Partial<Settings>) {
+async function save(patch: Parameters<typeof api.saveSettings>[0]) {
   try {
     emit('settingsChanged', await api.saveSettings(patch))
     notify('保存しました')
@@ -165,6 +165,19 @@ function saveNumber(key: 'fetch_interval_minutes' | 'keep_read_days' | 'keep_unr
   }
   save({ [key]: v })
 }
+
+// ---- 要旨とブックマーク ----
+const openrouterKey = ref('')
+async function saveOpenrouterKey(key: string) {
+  try {
+    emit('settingsChanged', await api.saveOpenrouterKey(key))
+    openrouterKey.value = ''
+    notify(key === '' ? 'キーを消しました' : 'キーを保存しました')
+  } catch (e) {
+    fail(e)
+  }
+}
+const bookmarklet = bookmarkletFor(location.href)
 
 // ---- キー ----
 const capturing = ref<Action | null>(null)
@@ -324,6 +337,26 @@ async function importOpml(ev: Event) {
           </select>
         </label>
       </div>
+
+      <h2>要旨(OpenRouter)</h2>
+      <p class="muted">「要旨を作る」を押したときだけ、記事の文章を OpenRouter に送ります。費用は OpenRouter の残高から引かれます。</p>
+      <form class="row" @submit.prevent="saveOpenrouterKey(openrouterKey.trim())">
+        <label>API キー
+          <input type="password" v-model="openrouterKey" autocomplete="off" required :placeholder="settings.openrouter_key_set ? '保存済み(入れると置き換え)' : 'sk-or-…'" style="width: 20em" />
+        </label>
+        <button type="submit">保存</button>
+        <button type="button" class="danger" v-if="settings.openrouter_key_set" @click="saveOpenrouterKey('')">キーを消す</button>
+      </form>
+      <div class="row">
+        <label>モデル
+          <input type="text" :value="settings.summary_model" @change="save({ summary_model: ($event.target as HTMLInputElement).value })" style="width: 20em" />
+        </label>
+        <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">モデルの一覧</a>
+      </div>
+
+      <h2>ブックマークレット</h2>
+      <p class="muted">次のリンクをブラウザのブックマークバーへドラッグしておくと、見ているページの URL を入れた状態でこの画面を開けます。</p>
+      <div class="row"><a class="button" :href="bookmarklet" @click.prevent>own_reader に追加</a></div>
 
       <h2>キーの割り当て</h2>
       <p class="muted">「追加」を押してから、割り当てたいキーを押してください(<kbd>Esc</kbd> でやめる)。Ctrl・Alt・⌘ との組み合わせは使えません。</p>

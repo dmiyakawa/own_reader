@@ -16,6 +16,7 @@ const DEFAULT_KEYMAP = [
     'reload' => ['r'],
     'clear_read' => ['c'],
     'help' => ['?'],
+    'summarize' => ['m'],
 ];
 
 function default_settings(): array
@@ -27,6 +28,7 @@ function default_settings(): array
         'mark_read_on_open' => true,
         'sort_order' => 'newest',
         'unread_only' => true,
+        'summary_model' => 'anthropic/claude-haiku-5.5',
         'keymap' => DEFAULT_KEYMAP,
     ];
 }
@@ -50,6 +52,22 @@ function get_settings(): array
     return $settings;
 }
 
+/** 画面に渡す設定。OpenRouter のキーは、あるかどうかだけを伝える */
+function settings_view(): array
+{
+    return get_settings() + ['openrouter_key_set' => openrouter_key() !== ''];
+}
+
+/** OpenRouter のモデル名(例: anthropic/claude-haiku-5.5、deepseek/deepseek-v4.1-flash:free) */
+function validate_model(string $model): string
+{
+    $model = trim($model);
+    if (!preg_match('#^~?[\w.\-]+/[\w.\-]+(:[\w.\-]+)?$#', $model)) {
+        throw new HttpError(400, 'invalid_field', 'モデルは「提供元/モデル名」の形で入れてください');
+    }
+    return $model;
+}
+
 /** 送られた項目だけを検証して保存し、保存後の設定全体を返す */
 function put_settings(array $data): array
 {
@@ -62,6 +80,7 @@ function put_settings(array $data): array
             'sort_order' => in_array($data[$key], ['newest', 'oldest'], true)
                 ? $data[$key]
                 : throw new HttpError(400, 'invalid_field', 'sort_order は newest か oldest にしてください'),
+            'summary_model' => validate_model(req_string($data, $key, 100)),
             'keymap' => validate_keymap($data[$key]),
             default => throw new HttpError(400, 'invalid_field', "$key という設定はありません"),
         };

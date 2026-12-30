@@ -27,8 +27,9 @@ function tree(): array
     return [
         'categories' => $categories,
         'feeds' => $feeds,
-        'unread' => (int)$pdo->query('SELECT COUNT(*) FROM articles WHERE is_read = 0')->fetchColumn(),
+        'unread' => (int)$pdo->query('SELECT COUNT(*) FROM articles WHERE is_read = 0 AND is_bookmark = 0')->fetchColumn(),
         'clips' => (int)$pdo->query('SELECT COUNT(*) FROM articles WHERE clipped = 1')->fetchColumn(),
+        'bookmarks' => (int)$pdo->query('SELECT COUNT(*) FROM articles WHERE is_bookmark = 1')->fetchColumn(),
     ];
 }
 
@@ -249,7 +250,7 @@ function export_opml(): string
     $opml = $doc->appendChild($doc->createElement('opml'));
     $opml->setAttribute('version', '2.0');
     $head = $opml->appendChild($doc->createElement('head'));
-    $head->appendChild($doc->createElement('title'))->appendChild($doc->createTextNode('rss'));
+    $head->appendChild($doc->createElement('title'))->appendChild($doc->createTextNode('own_reader'));
     $head->appendChild($doc->createElement('dateCreated'))->appendChild($doc->createTextNode(gmdate(DATE_RFC2822, now_ts())));
     $body = $opml->appendChild($doc->createElement('body'));
     $outline = function (array $f) use ($doc): DOMElement {

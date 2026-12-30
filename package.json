@@ -1,5 +1,5 @@
 {
-  "name": "rss",
+  "name": "own_reader",
   "private": true,
   "type": "module",
   "scripts": {

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 // PHP の組み込みサーバ(php -S)用のルーター。開発とテストでだけ使い、本番には置かない。
 //   php -S 127.0.0.1:8080 -t <アプリのディレクトリ> scripts/dev-router.php
-// 環境変数 RSS_FIXTURE_DIR があれば、/fixtures/<名前> でそのディレクトリのファイルを返す
+// 環境変数 OWN_READER_FIXTURE_DIR があれば、/fixtures/<名前> でそのディレクトリのファイルを返す
 // (テストで、取得するフィードの代わりにする)。ETag を付け、If-None-Match が合えば 304 を返す。
 // 名前が .sjis.xml で終わるものは、XML 宣言を持たない Shift_JIS のフィードとして
 // Content-Type に charset=Shift_JIS を付ける。
@@ -14,7 +14,7 @@ if (PHP_SAPI !== 'cli-server') {
 }
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$fixtures = getenv('RSS_FIXTURE_DIR');
+$fixtures = getenv('OWN_READER_FIXTURE_DIR');
 if ($fixtures && preg_match('#^/fixtures/([\w.\-]+)$#', $path, $m)) {
     $file = rtrim($fixtures, '/') . '/' . $m[1];
     if (!is_file($file)) {
@@ -34,8 +34,10 @@ if ($fixtures && preg_match('#^/fixtures/([\w.\-]+)$#', $path, $m)) {
     $type = match (true) {
         str_ends_with($m[1], '.sjis.xml') => 'application/xml; charset=Shift_JIS',
         str_ends_with($m[1], '.html') => 'text/html; charset=utf-8',
+        str_ends_with($m[1], '.htm') => 'text/html',
         default => 'application/xml',
     };
+    ini_set('default_charset', ''); // PHP が text/* に charset=UTF-8 を付け足さないように
     header('Content-Type: ' . $type);
     echo $body;
     exit;

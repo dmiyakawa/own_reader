@@ -7,7 +7,7 @@ export type Route = { kind: 'view'; view: string } | { kind: 'settings' }
 export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, '')
   if (h === 'settings') return { kind: 'settings' }
-  if (h === 'clips' || h === 'uncat') return { kind: 'view', view: h }
+  if (h === 'clips' || h === 'bookmarks' || h === 'uncat') return { kind: 'view', view: h }
   const m = /^(cat|feed)\/(\d+)$/.exec(h)
   if (m) return { kind: 'view', view: `${m[1]}:${m[2]}` }
   return { kind: 'view', view: 'all' }
@@ -68,6 +68,7 @@ export function adjacentUnreadFeed(groups: SidebarGroup[], currentView: string, 
 export function viewTitle(tree: Tree | null, view: string): string {
   if (view === 'all') return 'すべての記事'
   if (view === 'clips') return 'クリップ'
+  if (view === 'bookmarks') return 'ブックマーク'
   if (view === 'uncat') return '未分類'
   const [kind, idStr] = view.split(':')
   const id = Number(idStr)
@@ -84,4 +85,19 @@ export function formatDate(iso: string, now = new Date()): string {
   if (d.toDateString() === now.toDateString()) return time
   if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${d.getDate()} ${time}`
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
+/**
+ * ブックマークレットから渡された URL(?add=...)。http(s) でなければ null。
+ * 開いただけでは登録せず、入力欄に入れて押してもらう(他のサイトのリンクから勝手に登録されないように)
+ */
+export function bookmarkFromQuery(search: string): string | null {
+  const url = new URLSearchParams(search).get('add')
+  return url !== null && /^https?:\/\//i.test(url) ? url : null
+}
+
+/** 今見ているページをこのアプリで開くブックマークレット */
+export function bookmarkletFor(appUrl: string): string {
+  const base = appUrl.replace(/[?#].*$/, '')
+  return `javascript:void(window.open(${JSON.stringify(base + '?add=')}+encodeURIComponent(location.href)))`
 }

@@ -15,6 +15,7 @@ export const ACTIONS = [
   { name: 'reload', label: '一覧の読み直し' },
   { name: 'clear_read', label: '一覧のクリア(既読の記事を一覧から外す)' },
   { name: 'help', label: 'キー一覧の表示' },
+  { name: 'summarize', label: '要旨を作る' },
 ] as const
 
 export type Action = (typeof ACTIONS)[number]['name']

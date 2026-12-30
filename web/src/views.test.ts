@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Feed, Tree } from './api'
-import { adjacentUnreadFeed, groupFeeds, hashOf, routeFromHash } from './views'
+import { adjacentUnreadFeed, bookmarkFromQuery, bookmarkletFor, groupFeeds, hashOf, routeFromHash } from './views'
 
 const feed = (id: number, category_id: number | null, unread: number): Feed => ({
   id,
@@ -22,16 +22,27 @@ const tree: Tree = {
   feeds: [feed(10, 1, 3), feed(11, 1, 0), feed(20, 2, 0), feed(30, null, 5), feed(31, 99, 1)],
   unread: 9,
   clips: 0,
+  bookmarks: 0,
 }
 
 describe('経路', () => {
   it('ハッシュと行き来できる。知らないものはすべての記事', () => {
-    for (const h of ['#/all', '#/clips', '#/uncat', '#/cat/3', '#/feed/12', '#/settings']) {
+    for (const h of ['#/all', '#/clips', '#/bookmarks', '#/uncat', '#/cat/3', '#/feed/12', '#/settings']) {
       expect(hashOf(routeFromHash(h))).toBe(h)
     }
     expect(routeFromHash('#/')).toEqual({ kind: 'view', view: 'all' })
     expect(routeFromHash('#/feed/abc')).toEqual({ kind: 'view', view: 'all' })
     expect(routeFromHash('')).toEqual({ kind: 'view', view: 'all' })
+  })
+})
+
+describe('ブックマークレット', () => {
+  it('開いているページの URL を ?add= で渡し、http(s) だけを受け取る', () => {
+    const js = bookmarkletFor('https://example.com/restricted/own_reader/?x=1#/settings')
+    expect(js).toContain('"https://example.com/restricted/own_reader/?add="')
+    expect(bookmarkFromQuery('?add=' + encodeURIComponent('https://e.example/a?b=1&c=2#d'))).toBe('https://e.example/a?b=1&c=2#d')
+    expect(bookmarkFromQuery('?add=javascript:alert(1)')).toBeNull()
+    expect(bookmarkFromQuery('')).toBeNull()
   })
 })
 

@@ -1,0 +1,4 @@
+# own_reader: フィードの定期取得と古い記事の削除(/etc/cron.d/own_reader として置く)
+# 取得の時期が来たフィードだけを取るので、間隔はアプリの設定で変える。ここは 15 分ごとのまま。
+# 結果は syslog(journalctl -t own_reader で見られる)に出す。
+*/15 * * * * www-data /usr/bin/php /var/www/html/restricted/own_reader/bin/fetch.php 2>&1 | /usr/bin/logger -t own_reader

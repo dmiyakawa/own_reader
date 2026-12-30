@@ -165,7 +165,7 @@ describe('OPML', () => {
   it('書き出したものを、別の環境に取り込める', async () => {
     const out = await s.call('GET', 'opml')
     expect(out.status).toBe(200)
-    expect(out.headers.get('content-disposition')).toMatch(/attachment; filename="rss-\d{8}\.opml"/)
+    expect(out.headers.get('content-disposition')).toMatch(/attachment; filename="own_reader-\d{8}\.opml"/)
     expect(out.text).toContain('<outline text="テック" title="テック"')
 
     const other = await startServer()

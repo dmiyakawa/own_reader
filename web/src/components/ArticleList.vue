@@ -13,8 +13,12 @@ const props = defineProps<{
   unreadOnly: boolean
   sortOrder: 'newest' | 'oldest'
   isClips: boolean
+  isBookmarks: boolean
+  addingBookmark: boolean
   error: string
 }>()
+/** ブックマークに入れる URL の入力欄 */
+const bookmarkUrl = defineModel<string>('bookmarkUrl', { required: true })
 const emit = defineEmits<{
   select: [index: number]
   more: []
@@ -23,6 +27,7 @@ const emit = defineEmits<{
   clearRead: []
   setUnreadOnly: [value: boolean]
   setSortOrder: [value: 'newest' | 'oldest']
+  addBookmark: []
   back: []
 }>()
 
@@ -61,7 +66,7 @@ defineExpose({
       </div>
       <div class="list-controls">
         <select
-          v-if="!isClips"
+          v-if="!isClips && !isBookmarks"
           :value="unreadOnly ? 'unread' : 'all'"
           aria-label="表示する記事"
           @change="emit('setUnreadOnly', ($event.target as HTMLSelectElement).value === 'unread')"
@@ -79,8 +84,12 @@ defineExpose({
         </select>
         <span class="spacer"></span>
         <button type="button" title="既読の記事を一覧から外す(今選んでいる記事は残す)" @click="emit('clearRead')">クリア</button>
-        <button type="button" v-if="!isClips" title="表示中の一覧をすべて既読にする" @click="emit('markAllRead')">すべて既読</button>
+        <button type="button" v-if="!isClips && !isBookmarks" title="表示中の一覧をすべて既読にする" @click="emit('markAllRead')">すべて既読</button>
       </div>
+      <form v-if="isBookmarks" class="bookmark-form" @submit.prevent="emit('addBookmark')">
+        <input type="text" inputmode="url" v-model="bookmarkUrl" placeholder="ブックマークする URL" aria-label="ブックマークする URL" required />
+        <button type="submit" :disabled="addingBookmark">{{ addingBookmark ? '登録中…' : '登録' }}</button>
+      </form>
     </div>
     <div class="list-body" ref="body" @scroll.passive="onScroll">
       <div
@@ -100,7 +109,7 @@ defineExpose({
       <div class="list-end" v-else-if="loading">読み込み中…</div>
       <div class="list-end" v-else-if="hasMore"><button type="button" @click="emit('more')">続きを読む</button></div>
       <div class="list-end" v-else-if="items.length === 0">
-        {{ isClips ? 'クリップした記事はありません' : unreadOnly ? '未読の記事はありません' : '記事はありません' }}
+        {{ isClips ? 'クリップした記事はありません' : isBookmarks ? 'ブックマークはありません' : unreadOnly ? '未読の記事はありません' : '記事はありません' }}
       </div>
     </div>
   </section>

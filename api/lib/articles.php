@@ -7,13 +7,16 @@ const ARTICLE_LIST_MAX = 200;
 
 /**
  * 一覧の範囲(view)を SQL の条件にする。
- * all / clips / uncat / cat:<id> / feed:<id>
+ * all(ブックマークは含まない)/ clips / bookmarks / uncat / cat:<id> / feed:<id>
  * @return array{0:string,1:array}
  */
 function view_condition(string $view): array
 {
     if ($view === 'all') {
-        return ['1 = 1', []];
+        return ['a.is_bookmark = 0', []];
+    }
+    if ($view === 'bookmarks') {
+        return ['a.is_bookmark = 1', []];
     }
     if ($view === 'clips') {
         return ['a.clipped = 1', []];
@@ -36,21 +39,22 @@ function article_row(array $r): array
     $r['feed_id'] = $r['feed_id'] === null ? null : (int)$r['feed_id'];
     $r['is_read'] = (bool)$r['is_read'];
     $r['clipped'] = (bool)$r['clipped'];
+    $r['is_bookmark'] = (bool)$r['is_bookmark'];
     return $r;
 }
 
 const ARTICLE_COLUMNS = 'a.id, a.feed_id, COALESCE(f.title, a.feed_title) AS feed_title, a.title, a.url, a.author,
-    a.published_at, a.is_read, a.clipped';
+    a.published_at, a.is_read, a.clipped, a.is_bookmark';
 
 /**
  * 記事の一覧(本文なし)。
- * $before は前の結果の next(並び順の続きの位置)。クリップの一覧では、未読だけの指定を無視する。
+ * $before は前の結果の next(並び順の続きの位置)。クリップとブックマークの一覧では、未読だけの指定を無視する。
  */
 function list_articles(array $q): array
 {
     $view = is_string($q['view'] ?? null) ? $q['view'] : 'all';
     [$where, $params] = view_condition($view);
-    $unread = ($q['unread'] ?? '0') === '1' && $view !== 'clips';
+    $unread = ($q['unread'] ?? '0') === '1' && !in_array($view, ['clips', 'bookmarks'], true);
     if ($unread) {
         $where .= ' AND a.is_read = 0';
     }
@@ -84,7 +88,8 @@ function list_articles(array $q): array
 
 function get_article(int $id): array
 {
-    $st = db()->prepare('SELECT ' . ARTICLE_COLUMNS . ', a.content FROM articles a LEFT JOIN feeds f ON f.id = a.feed_id WHERE a.id = ?');
+    $st = db()->prepare('SELECT ' . ARTICLE_COLUMNS . ', a.content, a.ai_summary, a.ai_summary_model, a.ai_summary_at
+        FROM articles a LEFT JOIN feeds f ON f.id = a.feed_id WHERE a.id = ?');
     $st->execute([$id]);
     $row = $st->fetch();
     if ($row === false) {

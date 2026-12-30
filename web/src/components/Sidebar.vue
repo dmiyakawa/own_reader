@@ -12,7 +12,7 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [view: string] }>()
 
 // 折りたたんだカテゴリ。端末ごとに覚える
-const COLLAPSED_KEY = 'rss.collapsed'
+const COLLAPSED_KEY = 'own_reader.collapsed'
 function loadCollapsed(): Set<string> {
   try {
     const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]')
@@ -44,7 +44,7 @@ function errorTitle(error: string | null, count: number): string {
   <aside class="sidebar pane">
     <div class="app-title">
       <a class="up-link" href="../" title="restricted/ に戻る" aria-label="restricted/ に戻る">《</a>
-      <a class="app-name" href="#/all">rss</a>
+      <a class="app-name" href="#/all">own_reader</a>
     </div>
     <nav>
       <a class="side-item" :class="{ current: currentView === 'all', 'has-unread': (tree?.unread ?? 0) > 0 }" @click.prevent="emit('select', 'all')" href="#/all">
@@ -56,6 +56,11 @@ function errorTitle(error: string | null, count: number): string {
         <span class="twisty">★</span>
         <span class="label">クリップ</span>
         <span class="count" v-if="tree?.clips">{{ tree.clips }}</span>
+      </a>
+      <a class="side-item" :class="{ current: currentView === 'bookmarks' }" @click.prevent="emit('select', 'bookmarks')" href="#/bookmarks">
+        <span class="twisty">🔖</span>
+        <span class="label">ブックマーク</span>
+        <span class="count" v-if="tree?.bookmarks">{{ tree.bookmarks }}</span>
       </a>
       <div class="section-gap"></div>
       <template v-for="g in groups" :key="g.view">

@@ -24,6 +24,7 @@ export interface Tree {
   feeds: Feed[]
   unread: number
   clips: number
+  bookmarks: number
 }
 
 export interface ArticleSummary {
@@ -36,9 +37,18 @@ export interface ArticleSummary {
   published_at: string
   is_read: boolean
   clipped: boolean
+  /** フィードの記事ではなく、URL で登録したもの */
+  is_bookmark: boolean
 }
 
-export interface Article extends ArticleSummary {
+/** AI で作った要旨。まだ作っていなければ null */
+export interface AiSummary {
+  ai_summary: string | null
+  ai_summary_model: string | null
+  ai_summary_at: string | null
+}
+
+export interface Article extends ArticleSummary, AiSummary {
   content: string
 }
 
@@ -55,7 +65,10 @@ export interface Settings {
   mark_read_on_open: boolean
   sort_order: 'newest' | 'oldest'
   unread_only: boolean
+  summary_model: string
   keymap: Keymap
+  /** OpenRouter のキーが保存されているか(読むだけ) */
+  openrouter_key_set: boolean
 }
 
 export class ApiError extends Error {
@@ -75,7 +88,7 @@ export function onAuthLost(fn: () => void): void {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { 'X-Requested-With': 'rss' }
+  const headers: Record<string, string> = { 'X-Requested-With': 'own_reader' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   let res: Response
   try {
@@ -118,6 +131,10 @@ export const api = {
   patchArticle: (id: number, patch: { read?: boolean; clipped?: boolean }) =>
     call<{ id: number; is_read: boolean; clipped: boolean }>('PATCH', `articles/${id}`, patch),
   markRead: (view: string, maxId: number) => call<{ marked: number }>('POST', 'articles/mark-read', { view, max_id: maxId }),
+  /** 要旨を作って保存する。時間がかかる(長いと 1 分以上) */
+  summarize: (id: number) => call<AiSummary & { id: number }>('POST', `articles/${id}/summary`),
+  addBookmark: (url: string) => call<Article & { created: boolean; warning: string | null }>('POST', 'bookmarks', { url }),
+  deleteBookmark: (id: number) => call<void>('DELETE', `articles/${id}`),
   subscribe: (url: string, categoryId: number | null) =>
     call<Feed & { added: number }>('POST', 'feeds', { url, category_id: categoryId }),
   updateFeed: (id: number, patch: { title?: string; url?: string; category_id?: number | null }) =>
@@ -129,6 +146,7 @@ export const api = {
   deleteCategory: (id: number) => call<void>('DELETE', `categories/${id}`),
   orderCategories: (ids: number[]) => call<void>('POST', 'categories/order', { ids }),
   settings: () => call<Settings>('GET', 'settings'),
-  saveSettings: (patch: Partial<Settings>) => call<Settings>('PUT', 'settings', patch),
+  saveSettings: (patch: Partial<Omit<Settings, 'openrouter_key_set'>>) => call<Settings>('PUT', 'settings', patch),
+  saveOpenrouterKey: (key: string) => call<Settings>('PUT', 'openrouter-key', { key }),
   importOpml: (opml: string) => call<{ added: number; skipped: number }>('POST', 'opml', { opml }),
 }

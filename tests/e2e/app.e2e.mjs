@@ -5,12 +5,13 @@
 // Playwright は ~/work-misc/browser-check に入っているものを使う(このリポジトリには入れない)。
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
-const require = createRequire(join(process.env.HOME, 'work-misc/browser-check/'))
+const require = createRequire(join(process.env.PLAYWRIGHT_DIR ?? join(process.env.HOME, 'work-misc/browser-check'), '/'))
 const { chromium } = require('playwright')
 
 const [stageDir, shotDir] = process.argv.slice(2)
@@ -19,13 +20,23 @@ if (!stageDir || !shotDir) {
   process.exit(2)
 }
 
-const dataDir = mkdtempSync(join(tmpdir(), 'rss-e2e-'))
+const dataDir = mkdtempSync(join(tmpdir(), 'own_reader-e2e-'))
 const fixtureDir = join(dataDir, 'fixtures')
 mkdirSync(fixtureDir)
+// OpenRouter の代わり。少し待たせて、作っている間の表示を確かめられるようにする
+const ai = createServer((req, res) => {
+  req.resume()
+  setTimeout(() => {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '記事が伝える一文。\n・要点の一つ目\n・<b>要点</b>の二つ目' } }] }))
+  }, 500)
+})
+await new Promise((r) => ai.listen(0, '127.0.0.1', r))
+const aiPort = ai.address().port
 const port = 8890 + Math.floor(Math.random() * 100)
 const router = new URL('../../scripts/dev-router.php', import.meta.url).pathname
 const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', stageDir, router], {
-  env: { ...process.env, RSS_DATA_DIR: dataDir, RSS_DEV_USER: 'e2e@example.com', RSS_FIXTURE_DIR: fixtureDir, PHP_CLI_SERVER_WORKERS: '4' },
+  env: { ...process.env, OWN_READER_DATA_DIR: dataDir, OWN_READER_DEV_USER: 'e2e@example.com', OWN_READER_FIXTURE_DIR: fixtureDir, PHP_CLI_SERVER_WORKERS: '4', OWN_READER_ALLOW_PRIVATE: '1', OWN_READER_OPENROUTER_URL: `http://127.0.0.1:${aiPort}/` },
   stdio: 'ignore',
 })
 const base = `http://127.0.0.1:${port}/`
@@ -33,7 +44,7 @@ const base = `http://127.0.0.1:${port}/`
 const api = async (method, path, body) => {
   const res = await fetch(`${base}api.php/${path}`, {
     method,
-    headers: { 'X-Requested-With': 'rss', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-Requested-With': 'own_reader', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
   return res.status === 204 ? null : res.json()
@@ -155,7 +166,7 @@ try {
     assert.equal(await selectedTitle(), first)
     // 2 件を読んだので未読は 3
     await page.waitForFunction(() => document.querySelector('.side-item .count')?.textContent === '3')
-    assert.equal(await page.title(), '(3) rss')
+    assert.equal(await page.title(), '(3) own_reader')
   })
 
   await step('s でクリップ、もう一度で外す。u で未読に戻す', async () => {
@@ -365,11 +376,14 @@ try {
 
   await step('一覧と本文の仕切りをドラッグで動かせる(既定の 100%〜200%)、ダブルクリックで戻る', async () => {
     const listWidth = () => page.locator('.list-pane').evaluate((e) => e.getBoundingClientRect().width)
-    const box = await page.locator('.splitter').boundingBox()
-    const x = box.x + box.width / 2
-    const y = box.y + 200
+    const y = 200
+    const splitterX = async () => {
+      const box = await page.locator('.splitter').boundingBox()
+      return box.x + box.width / 2
+    }
     assert.equal(await listWidth(), 400)
     const drag = async (dx) => {
+      const x = await splitterX() // 動かすたびに位置が変わる
       await page.mouse.move(x, y)
       await page.mouse.down()
       await page.mouse.move(x + dx / 2, y)
@@ -382,10 +396,7 @@ try {
     // 1280px の画面では本文に 360px を残すので 680px まで
     await drag(1000)
     assert.equal(await listWidth(), 680)
-    await page.mouse.move(x + 280, y)
-    await page.mouse.down()
-    await page.mouse.move(x - 500, y)
-    await page.mouse.up()
+    await drag(-780)
     assert.equal(await listWidth(), 400)
     await drag(100)
     // 開き直しても覚えている
@@ -394,7 +405,66 @@ try {
     assert.equal(await listWidth(), 500)
     await page.locator('.splitter').dblclick()
     assert.equal(await listWidth(), 400)
-    assert.equal(await page.evaluate(() => localStorage.getItem('rss.listWidth')), null)
+    assert.equal(await page.evaluate(() => localStorage.getItem('own_reader.listWidth')), null)
+  })
+
+  await step('ブックマーク:URL を入れると、ページの題名と要約が出る', async () => {
+    writeFileSync(join(fixtureDir, 'page.html'), `<html><head><meta property="og:title" content="外の記事"><meta property="og:site_name" content="外のサイト">
+      <meta property="og:description" content="ページに付いている要約です。"></head><body><article>${'<p>外の記事の本文です。要旨の元になります。</p>'.repeat(20)}</article></body></html>`)
+    const unread = (await api('GET', 'tree')).unread
+    await page.locator('.side-item', { hasText: 'ブックマーク' }).click()
+    await page.locator('.list-end', { hasText: 'ブックマークはありません' }).waitFor()
+    await page.locator('.bookmark-form input').fill(`${base}fixtures/page.html`)
+    await page.keyboard.press('Enter')
+    await page.locator('.article h1', { hasText: '外の記事' }).waitFor()
+    await page.locator('.article .content', { hasText: 'ページに付いている要約です。' }).waitFor()
+    assert.equal(await sideCount('ブックマーク').innerText(), '1')
+    assert.equal((await api('GET', 'tree')).unread, unread)
+  })
+
+  await step('要旨:キーを保存すると m で作れ、HTML は文字として出る', async () => {
+    await page.locator('.article .byline button', { hasText: '要旨を作る' }).click()
+    await page.locator('.toast', { hasText: '設定画面で OpenRouter の API キー' }).waitFor()
+    await page.locator('.sidebar footer a', { hasText: '設定' }).click()
+    await page.locator('input[type=password]').fill('sk-or-e2e-12345678')
+    await page.locator('form', { hasText: 'API キー' }).locator('button[type=submit]').click()
+    await page.locator('.message', { hasText: 'キーを保存しました' }).waitFor()
+    assert.equal(await page.locator('input[type=password]').inputValue(), '')
+    await page.screenshot({ path: join(shotDir, 'settings-summary.png'), fullPage: true })
+
+    await page.locator('.side-item', { hasText: 'ブックマーク' }).click()
+    await page.locator('.list-item', { hasText: '外の記事' }).click()
+    await page.locator('.article h1', { hasText: '外の記事' }).waitFor()
+    await page.locator('.list-item').first().focus().catch(() => {})
+    await page.keyboard.press('m')
+    await page.locator('.article .byline button:disabled', { hasText: '要旨を作成中' }).waitFor()
+    await page.locator('.ai-summary', { hasText: '記事が伝える一文。' }).waitFor()
+    assert.match(await page.locator('.ai-summary p').innerText(), /<b>要点<\/b>の二つ目/)
+    await page.screenshot({ path: join(shotDir, 'bookmark-summary.png') })
+    // 開き直しても残っている
+    await page.reload()
+    await page.locator('.list-item', { hasText: '外の記事' }).click()
+    await page.locator('.ai-summary').waitFor()
+  })
+
+  await step('ブックマークレット:?add= で開くと入力欄に入るだけで、押すまで登録しない。削除もできる', async () => {
+    const url = `${base}fixtures/missing.html`
+    await page.goto(`${base}?add=${encodeURIComponent(url)}`)
+    await page.locator('.bookmark-form input').waitFor()
+    assert.equal(await page.locator('.bookmark-form input').inputValue(), url)
+    assert.equal(new URL(page.url()).search, '')
+    await page.locator('.list-item').first().waitFor()
+    assert.equal((await api('GET', 'tree')).bookmarks, 1)
+    await page.locator('.bookmark-form button').click()
+    // ページが読めなくても登録される
+    await page.locator('.article h1', { hasText: 'missing.html' }).waitFor()
+    await page.locator('.article .byline button', { hasText: '削除' }).click()
+    await page.locator('.toast', { hasText: 'ブックマークを削除しました' }).waitFor()
+    assert.equal(await page.locator('.list-item').count(), 1)
+    assert.equal((await api('GET', 'tree')).bookmarks, 1)
+    await page.locator('.side-item', { hasText: 'すべての記事' }).click()
+    await page.locator('.list-head select[aria-label="表示する記事"]').selectOption('all')
+    await page.locator('.list-item').first().waitFor()
   })
 
   await step('ダークモードで配色が変わる', async () => {
@@ -432,6 +502,7 @@ try {
 } finally {
   await browser?.close()
   php.kill()
+  ai.close()
   rmSync(dataDir, { recursive: true, force: true })
   console.log(results.join('\n'))
 }

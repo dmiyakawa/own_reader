@@ -107,6 +107,7 @@ button.danger {
 input[type='text'],
 input[type='url'],
 input[type='number'],
+input[type='password'],
 select {
   background: var(--control-bg);
   border: 1px solid var(--border);
@@ -344,6 +345,16 @@ kbd {
   flex: 1;
 }
 
+.bookmark-form {
+  display: flex;
+  gap: 6px;
+}
+
+.bookmark-form input {
+  flex: 1;
+  min-width: 0;
+}
+
 .list-head h2 {
   font-size: 15px;
   margin: 0;
@@ -468,6 +479,32 @@ kbd {
 .article .byline button.on {
   color: var(--clip);
   border-color: var(--clip);
+}
+
+.ai-summary {
+  background: var(--sidebar-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.ai-summary h2,
+.article h2.page-summary {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+
+.ai-summary h2 .muted {
+  font-weight: normal;
+  font-size: 12px;
+}
+
+.ai-summary p {
+  margin: 0;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .content {

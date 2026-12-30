@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * データディレクトリ。本番では /var/lib/rss。
- * テストや開発では環境変数 RSS_DATA_DIR で差し替える。
+ * データディレクトリ。本番では /var/lib/own_reader。
+ * テストや開発では環境変数 OWN_READER_DATA_DIR で差し替える。
  */
 function data_dir(): string
 {
-    $dir = getenv('RSS_DATA_DIR');
-    return ($dir !== false && $dir !== '') ? rtrim($dir, '/') : '/var/lib/rss';
+    $dir = getenv('OWN_READER_DATA_DIR');
+    return ($dir !== false && $dir !== '') ? rtrim($dir, '/') : '/var/lib/own_reader';
 }
 
 function db(): PDO
@@ -17,7 +17,7 @@ function db(): PDO
     if ($pdo !== null) {
         return $pdo;
     }
-    $pdo = new PDO('sqlite:' . data_dir() . '/rss.sqlite', null, null, [
+    $pdo = new PDO('sqlite:' . data_dir() . '/own_reader.sqlite', null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
@@ -86,6 +86,14 @@ function migrations(): array
                 value  TEXT NOT NULL
             )',
         ],
+        // ブックマーク(R12)と要旨(R13)
+        2 => [
+            'ALTER TABLE articles ADD COLUMN is_bookmark INTEGER NOT NULL DEFAULT 0',
+            'ALTER TABLE articles ADD COLUMN ai_summary TEXT',
+            'ALTER TABLE articles ADD COLUMN ai_summary_model TEXT',
+            'ALTER TABLE articles ADD COLUMN ai_summary_at TEXT',
+            'CREATE UNIQUE INDEX articles_bookmark ON articles(guid_hash) WHERE is_bookmark = 1',
+        ],
     ];
 }
 
@@ -123,17 +131,17 @@ function iso_utc(int $timestamp): string
 }
 
 /**
- * 今の時刻(Unix 秒)。テストでは環境変数 RSS_NOW で固定・前進させられる
+ * 今の時刻(Unix 秒)。テストでは環境変数 OWN_READER_NOW で固定・前進させられる
  * (組み込みサーバと CLI のときだけ効く)。
  */
 function now_ts(): int
 {
     if (PHP_SAPI === 'cli-server' || PHP_SAPI === 'cli') {
-        $fake = getenv('RSS_NOW');
+        $fake = getenv('OWN_READER_NOW');
         if ($fake !== false && $fake !== '') {
             return (int)$fake;
         }
-        $file = getenv('RSS_NOW_FILE');
+        $file = getenv('OWN_READER_NOW_FILE');
         if ($file !== false && $file !== '' && is_file($file)) {
             return (int)trim((string)file_get_contents($file));
         }

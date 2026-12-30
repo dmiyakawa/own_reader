@@ -1,14 +1,14 @@
 #!/bin/sh
 # 画面をビルドし、API と一緒に置き場所へ置く。置き場所はこのマシン上のパスか、ssh で入れる「ホスト:パス」。
 # ビルドは手元で行うので、置き場所のホストに Node やソースは要らない(rsync だけ要る)。
-# 置き場所は利用者の所有なので sudo は要らない。データ(/var/lib/rss)には触らない。
-# 使い方: deploy/deploy-app.sh [-n] [置き場所]   (既定: /var/www/html/restricted/rss。例: myhost:/var/www/html/restricted/rss)
+# 置き場所は利用者の所有なので sudo は要らない。データ(/var/lib/own_reader)には触らない。
+# 使い方: deploy/deploy-app.sh [-n] [置き場所]   (既定: /var/www/html/restricted/own_reader。例: myhost:/var/www/html/restricted/own_reader)
 #   -n  何も変えずに、置き換わるファイルを表示するだけ(rsync --dry-run)
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 dry=
 if [ "${1:-}" = "-n" ]; then dry=1; shift; fi
-dest=${1:-/var/www/html/restricted/rss}
+dest=${1:-/var/www/html/restricted/own_reader}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

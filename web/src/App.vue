@@ -8,7 +8,7 @@ import SettingsView from './components/SettingsView.vue'
 import Sidebar from './components/Sidebar.vue'
 import { clampListWidth, LIST_WIDTH_BASE, loadListWidth, saveListWidth } from './layout'
 import { buildLookup, isTypingTarget, keyName, type Action } from './keys'
-import { adjacentUnreadFeed, groupFeeds, hashOf, routeFromHash, viewTitle, type Route } from './views'
+import { adjacentUnreadFeed, bookmarkFromQuery, groupFeeds, hashOf, routeFromHash, viewTitle, type Route } from './views'
 
 const tree = ref<Tree | null>(null)
 const settings = ref<Settings | null>(null)
@@ -181,7 +181,8 @@ async function goPrev() {
 /** 未読数を、記事 1 件の既読・未読の変化に合わせて増減する */
 function adjustUnread(a: ArticleSummary, delta: number) {
   const t = tree.value
-  if (!t) return
+  // 未読数はフィードの記事だけを数える
+  if (!t || a.is_bookmark) return
   t.unread = Math.max(0, t.unread + delta)
   const f = t.feeds.find((x) => x.id === a.feed_id)
   if (f) f.unread = Math.max(0, f.unread + delta)
@@ -216,6 +217,10 @@ async function setRead(a: ArticleSummary, read: boolean) {
 }
 
 async function setClipped(a: ArticleSummary, clipped: boolean) {
+  if (a.is_bookmark) {
+    showToast('ブックマークは自動では削除しないので、クリップは要りません')
+    return
+  }
   a.clipped = clipped
   if (tree.value) tree.value.clips += clipped ? 1 : -1
   touch()
@@ -238,7 +243,7 @@ function openOriginal() {
 
 async function markAllRead() {
   const view = currentView.value
-  if (view === null || view === 'clips') return
+  if (view === null || view === 'clips' || view === 'bookmarks') return
   const unread = items.value.filter((a) => !a.is_read).length
   const label = viewTitle(tree.value, view)
   if (!confirm(`「${label}」の記事をすべて既読にしますか?${next.value ? '' : `(この一覧の未読 ${unread} 件)`}`)) return
@@ -299,7 +304,75 @@ async function setUnreadOnly(value: boolean) {
 }
 
 async function reload() {
+  // 送っている途中の既読・クリップが届く前に読むと、変える前の状態の一覧になってしまう
+  await Promise.allSettled([...patchChains.values()])
   await Promise.all([loadTree(), loadList()])
+}
+
+// ---- 要旨(R13) ----
+const summarizing = ref<Set<number>>(new Set())
+async function summarize() {
+  const id = selected.value?.id
+  if (id === undefined || summarizing.value.has(id)) return
+  summarizing.value = new Set([...summarizing.value, id])
+  try {
+    const { ai_summary, ai_summary_model, ai_summary_at } = await api.summarize(id)
+    // 待つ間に別の記事へ移っていることがあるので、その記事の控えを書き換え、まだ出していれば画面も替える
+    const full = { ...(await fetchArticle(id)), ai_summary, ai_summary_model, ai_summary_at }
+    cache.set(id, Promise.resolve(full))
+    if (selected.value?.id === id) article.value = full
+    else showToast(`「${full.title}」の要旨ができました`)
+  } catch (e) {
+    showToast(`要旨を作れませんでした: ${errorText(e)}`)
+  } finally {
+    const rest = new Set(summarizing.value)
+    rest.delete(id)
+    summarizing.value = rest
+  }
+}
+
+// ---- ブックマーク(R12) ----
+const bookmarkUrl = ref('')
+const addingBookmark = ref(false)
+async function addBookmark() {
+  const url = bookmarkUrl.value.trim()
+  if (url === '' || addingBookmark.value) return
+  addingBookmark.value = true
+  try {
+    const b = await api.addBookmark(url)
+    bookmarkUrl.value = ''
+    if (!b.created) showToast('登録済みの URL です')
+    else showToast(b.warning ? `登録しました。${b.warning}` : 'ブックマークしました')
+    await loadTree()
+    if (currentView.value !== 'bookmarks') return
+    await loadList()
+    const i = items.value.findIndex((a) => a.id === b.id)
+    if (i >= 0) await select(i)
+  } catch (e) {
+    showToast(`登録できませんでした: ${errorText(e)}`)
+  } finally {
+    addingBookmark.value = false
+  }
+}
+
+async function deleteBookmark() {
+  const a = selected.value
+  if (!a?.is_bookmark || !confirm(`ブックマーク「${a.title}」を削除しますか?`)) return
+  try {
+    await api.deleteBookmark(a.id)
+  } catch (e) {
+    showToast(errorText(e))
+    return
+  }
+  cache.delete(a.id)
+  items.value = items.value.filter((x) => x.id !== a.id)
+  if (selected.value?.id !== a.id) {
+    selectedIndex.value = -1
+    article.value = null
+    pane.value = 'list'
+  }
+  showToast('ブックマークを削除しました')
+  loadTree()
 }
 
 // ---- 経路 ----
@@ -395,6 +468,7 @@ const handlers: Record<Action, () => void> = {
   prev_feed: () => moveFeed(-1),
   reload: () => void reload(),
   clear_read: clearRead,
+  summarize: () => void summarize(),
   help: () => (showHelp.value = !showHelp.value),
 }
 
@@ -414,7 +488,7 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 // ---- 始まりと定期的な更新 ----
-const unreadTitle = computed(() => (tree.value && tree.value.unread > 0 ? `(${tree.value.unread}) rss` : 'rss'))
+const unreadTitle = computed(() => (tree.value && tree.value.unread > 0 ? `(${tree.value.unread}) own_reader` : 'own_reader'))
 watch(unreadTitle, (t) => (document.title = t), { immediate: true })
 
 // cron が取ってきた記事の数を、画面を開いたままでも見られるよう、左の未読数だけ時々読み直す
@@ -437,6 +511,13 @@ onMounted(async () => {
   } catch (e) {
     listError.value = errorText(e)
     return
+  }
+  const add = bookmarkFromQuery(location.search)
+  if (add !== null) {
+    bookmarkUrl.value = add
+    // 読み直したときに入力欄へ戻ってこないよう、URL から ?add= を外す
+    history.replaceState(null, '', `${location.pathname}#/bookmarks`)
+    route.value = routeFromHash(location.hash)
   }
   if (location.hash === '' || location.hash === '#/' || location.hash === '#') history.replaceState(null, '', '#/all')
   loadList()
@@ -487,7 +568,11 @@ function onSettingsChanged(s: Settings) {
         :has-more="next !== null"
         :unread-only="unreadOnly"
         :sort-order="settings?.sort_order ?? 'newest'"
+        v-model:bookmark-url="bookmarkUrl"
         :is-clips="route.view === 'clips'"
+        :is-bookmarks="route.view === 'bookmarks'"
+        :adding-bookmark="addingBookmark"
+        @add-bookmark="addBookmark"
         :error="listError"
         @select="(i) => select(i, true)"
         @more="loadMore"
@@ -515,6 +600,9 @@ function onSettingsChanged(s: Settings) {
         :loading="articleLoading"
         :error="articleError"
         :has-selection="selected !== null"
+        :summarizing="selected !== null && summarizing.has(selected.id)"
+        @summarize="summarize"
+        @delete-bookmark="deleteBookmark"
         @toggle-clip="selected && setClipped(selected, !selected.clipped)"
         @toggle-read="selected && setRead(selected, !selected.is_read)"
         @back="pane = 'list'"

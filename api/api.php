@@ -11,6 +11,9 @@ require __DIR__ . '/lib/feed_parse.php';
 require __DIR__ . '/lib/fetcher.php';
 require __DIR__ . '/lib/feeds.php';
 require __DIR__ . '/lib/articles.php';
+require __DIR__ . '/lib/page.php';
+require __DIR__ . '/lib/bookmarks.php';
+require __DIR__ . '/lib/summary.php';
 
 /** 200 以外を返したいときに処理が返す */
 final class Reply
@@ -45,6 +48,12 @@ function routes(): array
         ['POST', '#^articles/mark-read$#', fn() => mark_view_read($json())],
         ['GET', '#^articles/(?<id>\d+)$#', fn($m) => get_article((int)$m['id'])],
         ['PATCH', '#^articles/(?<id>\d+)$#', fn($m) => patch_article((int)$m['id'], $json())],
+        ['DELETE', '#^articles/(?<id>\d+)$#', function ($m) use ($no) {
+            delete_bookmark((int)$m['id']);
+            return $no();
+        }],
+        ['POST', '#^articles/(?<id>\d+)/summary$#', fn($m) => summarize_article((int)$m['id'])],
+        ['POST', '#^bookmarks$#', fn() => create_bookmark($json())],
         ['POST', '#^feeds$#', fn() => new Reply(201, subscribe($json()))],
         ['PATCH', '#^feeds/(?<id>\d+)$#', fn($m) => update_feed((int)$m['id'], $json())],
         ['DELETE', '#^feeds/(?<id>\d+)$#', function ($m) use ($no) {
@@ -62,9 +71,16 @@ function routes(): array
             delete_category((int)$m['id']);
             return $no();
         }],
-        ['GET', '#^settings$#', fn() => get_settings()],
-        ['PUT', '#^settings$#', fn() => put_settings($json())],
-        ['GET', '#^opml$#', fn() => new RawReply('text/x-opml; charset=utf-8', export_opml(), 'rss-' . gmdate('Ymd', now_ts()) . '.opml')],
+        ['GET', '#^settings$#', fn() => settings_view()],
+        ['PUT', '#^settings$#', function () use ($json) {
+            put_settings($json());
+            return settings_view();
+        }],
+        ['PUT', '#^openrouter-key$#', function () use ($json) {
+            put_openrouter_key($json());
+            return settings_view();
+        }],
+        ['GET', '#^opml$#', fn() => new RawReply('text/x-opml; charset=utf-8', export_opml(), 'own_reader-' . gmdate('Ymd', now_ts()) . '.opml')],
         ['POST', '#^opml$#', fn() => import_opml($json())],
     ];
 }
@@ -115,6 +131,6 @@ try {
 } catch (HttpError $e) {
     send_json($e->status, ['error' => ['code' => $e->errorCode, 'message' => $e->getMessage()] + $e->extra]);
 } catch (Throwable $e) {
-    error_log('rss: ' . $e);
+    error_log('own_reader: ' . $e);
     send_json(500, ['error' => ['code' => 'internal', 'message' => 'サーバ内部のエラーです']]);
 }

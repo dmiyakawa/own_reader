@@ -27,7 +27,7 @@ final class FetchResult
 
 function fetch_user_agent(): string
 {
-    return 'rss-reader/1.0 (self-hosted; single user)';
+    return 'own_reader/1.0 (self-hosted; single user)';
 }
 
 /** curl のハンドルを作る。$headers は応答ヘッダーを受け取る配列 */

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 
-const require = createRequire(join(process.env.HOME, 'work-misc/browser-check/'))
+const require = createRequire(join(process.env.PLAYWRIGHT_DIR ?? join(process.env.HOME, 'work-misc/browser-check'), '/'))
 const { chromium } = require('playwright')
 
 const dir = new URL('../web/public/', import.meta.url).pathname

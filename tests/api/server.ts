@@ -63,8 +63,9 @@ async function waitUntilUp(base: string, proc: ChildProcess): Promise<void> {
   throw new Error('php -S が起動しません')
 }
 
-export async function startServer(): Promise<ApiServer> {
-  const dataDir = mkdtempSync(join(tmpdir(), 'rss-test-'))
+/** extraEnv はサーバと cron に渡す環境変数の追加分 */
+export async function startServer(extraEnv: Record<string, string> = {}): Promise<ApiServer> {
+  const dataDir = mkdtempSync(join(tmpdir(), 'own_reader-test-'))
   const fixtureDir = join(dataDir, 'fixtures')
   mkdirSync(fixtureDir)
   const nowFile = join(dataDir, 'now')
@@ -72,12 +73,13 @@ export async function startServer(): Promise<ApiServer> {
   const port = await freePort()
   const env = {
     ...process.env,
-    RSS_DATA_DIR: dataDir,
-    RSS_DEV_USER: TEST_USER,
-    RSS_FIXTURE_DIR: fixtureDir,
-    RSS_NOW_FILE: nowFile,
+    OWN_READER_DATA_DIR: dataDir,
+    OWN_READER_DEV_USER: TEST_USER,
+    OWN_READER_FIXTURE_DIR: fixtureDir,
+    OWN_READER_NOW_FILE: nowFile,
     // API の処理の中から同じサーバの /fixtures/ を取りに行くので、複数のワーカーで処理させる
     PHP_CLI_SERVER_WORKERS: '4',
+    ...extraEnv,
   }
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', API_DIR, ROUTER], {
     env,
@@ -106,7 +108,7 @@ export async function startServer(): Promise<ApiServer> {
     dataDir,
     base,
     async call(method, path, body, headers = {}) {
-      const h: Record<string, string> = { 'X-Requested-With': 'rss', ...headers }
+      const h: Record<string, string> = { 'X-Requested-With': 'own_reader', ...headers }
       let payload: string | undefined
       if (body !== undefined) {
         h['Content-Type'] ??= 'application/json'

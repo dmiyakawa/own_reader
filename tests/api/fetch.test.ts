@@ -174,7 +174,7 @@ describe('古い記事の削除', () => {
     s.setNow(T0 + 100 * DAY)
     s.runCron()
     expect(await titles()).toEqual(['残り続ける記事'])
-  })
+  }, 30_000) // cron を 35 回起動するので、既定の 5 秒では足りないことがある
 
   it('未読を残す日数より古い日時の記事は取り込まない', async () => {
     await subscribe('f.xml', rss2([

@@ -24,13 +24,13 @@ function send_json(int $status, mixed $data): void
 
 /**
  * ログインしている人。本番では mod_auth_openidc が REMOTE_USER を入れる。
- * PHP の組み込みサーバ(開発とテスト)のときだけ、環境変数 RSS_DEV_USER で代わりを指定できる。
+ * PHP の組み込みサーバ(開発とテスト)のときだけ、環境変数 OWN_READER_DEV_USER で代わりを指定できる。
  */
 function current_user(): string
 {
     $user = $_SERVER['REMOTE_USER'] ?? '';
     if ($user === '' && PHP_SAPI === 'cli-server') {
-        $user = (string)getenv('RSS_DEV_USER');
+        $user = (string)getenv('OWN_READER_DEV_USER');
     }
     if ($user === '') {
         throw new HttpError(401, 'unauthenticated', 'ログインしていません');
@@ -41,7 +41,7 @@ function current_user(): string
 /** 状態を変えるリクエストの CSRF 対策。独自ヘッダーは他のサイトのフォームからは付けられない */
 function require_csrf_header(): void
 {
-    if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'rss') {
+    if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'own_reader') {
         throw new HttpError(403, 'csrf', 'X-Requested-With ヘッダーがありません');
     }
 }

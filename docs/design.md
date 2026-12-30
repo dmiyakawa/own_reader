@@ -1,4 +1,4 @@
-# rss 設計
+# own_reader 設計
 
 要件は [requirements.md](./requirements.md) を参照。項目番号(R1 など)はそちらと対応する。
 
@@ -6,26 +6,27 @@
 
 ```
 ブラウザ
-  └─ https://example.com/restricted/rss/          (mod_auth_openidc で保護)
+  └─ https://example.com/restricted/own_reader/          (mod_auth_openidc で保護)
        ├─ index.html, assets/*     … Vite でビルドした静的ファイル
        └─ api.php/...              … PHP の API(PATH_INFO で振り分け)
 
 cron(www-data、15 分ごと)
   └─ php bin/fetch.php             … 取得の時期が来たフィードを取りに行き、古い記事を削除する
 
-/var/lib/rss/                (www-data 所有、Web からは見えない)
-  ├─ rss.sqlite
+/var/lib/own_reader/                (www-data 所有、Web からは見えない)
+  ├─ own_reader.sqlite
+  ├─ openrouter.key           … OpenRouter の API キー(0600。設定画面から保存する)
   └─ fetch.lock              … 取得処理が重ならないようにするためのロック
 ```
 
 - 常駐プロセスは持たない。Node はビルドと開発にだけ使う(N1)
-- `bin/fetch.php` はアプリと同じ所(`/var/www/html/restricted/rss/bin/`)に置き、`lib/` と一緒に Web から隠す。同じ `lib/` を使えるので、配置の手順が1つで済む。cron からは CLI の PHP で直接実行する
+- `bin/fetch.php` はアプリと同じ所(`/var/www/html/restricted/own_reader/bin/`)に置き、`lib/` と一緒に Web から隠す。同じ `lib/` を使えるので、配置の手順が1つで済む。cron からは CLI の PHP で直接実行する
 
 ## フロントエンド
 
 - Vue 3 + TypeScript + Vite。エディタなどの大きな部品は使わない
 - 画面の切り替えはハッシュを使ったルーティング
-  - `#/all`(すべての記事)、`#/clips`(クリップ)、`#/cat/<id>`(カテゴリ)、`#/uncat`(未分類)、`#/feed/<id>`(フィード)
+  - `#/all`(すべての記事)、`#/clips`(クリップ)、`#/bookmarks`(ブックマーク)、`#/cat/<id>`(カテゴリ)、`#/uncat`(未分類)、`#/feed/<id>`(フィード)
   - `#/settings`(設定画面)
   - `#/` は `#/all` と同じ
 - 画面の構成(R4)
@@ -66,6 +67,7 @@ cron(www-data、15 分ごと)
 | 一覧の読み直し | `r` |
 | 一覧のクリア(既読の記事を一覧から外す) | `c` |
 | キー一覧の表示 | `?` |
+| 要旨を作る | `m` |
 
 - キーの名前は `KeyboardEvent.key` をもとにする。ただし空白は `Space` と書く。`Shift` は、`Space` や `Enter` のように名前の長いキーにだけ `Shift+` を付けて区別する(文字のキーは `A` のように大文字・記号そのものが `key` に入るため)
 - Ctrl、Alt、Meta を押しているときは何もしない(ブラウザのショートカットを邪魔しない)
@@ -83,7 +85,7 @@ cron(www-data、15 分ごと)
 
 ## 定期取得(R3)
 
-`bin/fetch.php` を cron から 15 分ごとに実行する(`deploy/cron-rss`)。
+`bin/fetch.php` を cron から 15 分ごとに実行する(`deploy/cron-own_reader`)。
 
 1. `fetch.lock` を `flock` で取る。取れなければ(前の回がまだ動いている)何もせずに終わる
 2. 取得の時期が来たフィードを選ぶ。前回の取得から「取得の間隔」(設定。既定 30 分)以上たっているもの。続けて失敗しているフィードは、失敗の回数に応じて間隔を延ばす(最大で 8 倍)
@@ -116,17 +118,36 @@ cron(www-data、15 分ごと)
 - クリップしていない記事のうち、取得から「既読を残す日数」(既定 30)を過ぎた既読の記事と、「未読を残す日数」(既定 90)を過ぎた記事を削除する。日数が 0 なら、その種類は削除しない
 - 日数は記事の日時ではなく、取得した時刻から数える(古い日時の記事を取り込んだ直後に消えないようにするため)
 
+## ブックマーク(R12)
+
+- `articles` にフィードなしの記事として入れる(`is_bookmark = 1`)。一覧・本文・既読・要旨は記事と同じ処理を使う。古い記事の削除は `feed_id` のある記事だけが対象なので、ブックマークは消えない
+- ページの取得は `api/lib/page.php`。`og:title`・`title`、`og:description`・`description`、`og:site_name` を読む。要約は無害化して `content` に入れ、一覧の順は登録した時刻にする
+- 記事のページの URL はフィードから来ることもあるので、つながった相手の IP が公開のものでなければ、リクエストを送る前にやめる(`CURLOPT_PREREQFUNCTION`。転送のたびに確かめる)
+- ブックマークレットは `?add=<URL>` でアプリを開き、入力欄に入れるだけにする。開いただけで登録すると、他のサイトのリンクから勝手に登録できてしまうため
+
+## 要旨(R13)
+
+- `api/lib/summary.php`。フィードの本文が 1500 文字以上あればそれを、なければ元のページの本文らしいところを、20000 文字まで送る。ページが読めないときは手元の本文で作る
+- 画面には文字列として描く(HTML や Markdown としては解釈しない)
+- API の処理の中で応答を待つ(最大 90 秒)。待つ間は DB のロックを持たない
+- OpenRouter は、失敗を HTTP 200 の `error` で返すことがあるので、本体も確かめる。401 をそのまま返すと画面がログイン切れと取り違えるので、失敗はすべて 502 にする
+- 推論を断れないモデルもあるため、`reasoning.effort` は `low` にし、上限(`max_tokens`)に余裕を持たせる
+
 ## API
 
-入口は `api/api.php`。レスポンスは JSON、エラーは `{error: {code, message}}`。ログインしていなければ 401。状態を変えるリクエストは、`Content-Type: application/json` と `X-Requested-With: rss` の両方が付いているときだけ受け付ける(N3)。
+入口は `api/api.php`。レスポンスは JSON、エラーは `{error: {code, message}}`。ログインしていなければ 401。状態を変えるリクエストは、`Content-Type: application/json` と `X-Requested-With: own_reader` の両方が付いているときだけ受け付ける(N3)。
 
 | メソッドとパス | 内容 |
 |---|---|
 | `GET tree` | カテゴリ、フィード(未読数、最後の取得と失敗の内容を含む)、すべての未読数、クリップの数 |
-| `GET articles?view=&unread=&before=&limit=` | 記事の一覧(本文なし)。`view` は `all`、`clips`、`uncat`、`cat:<id>`、`feed:<id>`。`before` は続きを読むときの位置(前の結果の `next`)。並び順は設定に従う。結果に、その時点の記事の最大 ID(`max_id`)を付ける |
+| `GET articles?view=&unread=&before=&limit=` | 記事の一覧(本文なし)。`view` は `all`、`clips`、`bookmarks`、`uncat`、`cat:<id>`、`feed:<id>`。`before` は続きを読むときの位置(前の結果の `next`)。並び順は設定に従う。結果に、その時点の記事の最大 ID(`max_id`)を付ける |
 | `GET articles/{id}` | 記事 1 件(本文を含む) |
 | `PATCH articles/{id}` | `{read?, clipped?}` |
 | `POST articles/mark-read` | `{view, max_id}`。`view` の中で ID が `max_id` 以下の記事を既読にする(一覧を読んだ後に届いた記事は既読にしない) |
+| `POST articles/{id}/summary` | 要旨を作って保存する(R13)。失敗は 502 |
+| `POST bookmarks` | ブックマーク `{url}`。新しければ 201、登録済みなら 200(`created: false`)。ページが読めなかった理由は `warning` |
+| `DELETE articles/{id}` | ブックマークの削除(フィードの記事は消せない) |
+| `PUT openrouter-key` | `{key}`。空なら消す。キーそのものは返さず、設定の `openrouter_key_set` であるかどうかだけを返す |
 | `POST feeds` | 登録 `{url, category_id}`。その場で取得し、読めなければ登録しない |
 | `PATCH feeds/{id}` | `{title?, url?, category_id?}` |
 | `DELETE feeds/{id}` | 削除。クリップした記事は残し、フィード名を記事に写しておく |
@@ -175,8 +196,13 @@ CREATE TABLE articles (
   created_at    TEXT NOT NULL,              -- 取り込んだ時刻。削除の判定に使う
   is_read       INTEGER NOT NULL DEFAULT 0,
   clipped       INTEGER NOT NULL DEFAULT 0,
+  is_bookmark   INTEGER NOT NULL DEFAULT 0, -- 以下は版 2 で追加。ブックマークは feed_id が NULL で guid_hash は URL の SHA-1
+  ai_summary        TEXT,                   -- AI で作った要旨(文字列)
+  ai_summary_model  TEXT,
+  ai_summary_at     TEXT,
   UNIQUE (feed_id, guid_hash)
 );
+CREATE UNIQUE INDEX articles_bookmark ON articles(guid_hash) WHERE is_bookmark = 1;
 
 CREATE TABLE purged (
   feed_id       INTEGER NOT NULL,
@@ -205,6 +231,7 @@ CREATE TABLE settings (
 | `mark_read_on_open` | true | プレビューに出したら既読にする |
 | `sort_order` | `newest` | `newest`(新しい順)/ `oldest`(古い順) |
 | `unread_only` | true | 一覧を未読だけにする |
+| `summary_model` | `anthropic/claude-haiku-5.5` | 要旨に使う OpenRouter のモデル |
 | `keymap` | 上の表 | 操作の名前 → キーの配列 |
 
 保存されていないキーは既定の値を使う。新しい設定を足しても移行は要らない。
@@ -223,18 +250,18 @@ CREATE TABLE settings (
 
 ## Apache と cron
 
-設定例は `deploy/apache-rss.conf` と `deploy/cron-rss`。
+設定例は `deploy/apache-own_reader.conf` と `deploy/cron-own_reader`。
 
 - `lib/` と `bin/` は Web から読めないようにする。既存のアプリと同じく `RedirectMatch 404` を使う(`<Directory>` の `Require` は `<Location /restricted/>` に上書きされるため)
 - mod_auth_openidc のセッションの期限は、既存のアプリのために延ばした設定(`/restricted/` 全体に効く)がそのまま効く
-- cron は `/etc/cron.d/rss` に置き、www-data で実行する。出力は `logger -t rss` で syslog に送る(ログファイルの置き場所と回転を持たなくて済む)
+- cron は `/etc/cron.d/own_reader` に置き、www-data で実行する。出力は `logger -t own_reader` で syslog に送る(ログファイルの置き場所と回転を持たなくて済む)
 
-開発とテストでは、PHP の組み込みサーバ(`php -S`)で動かす。データの置き場所は環境変数 `RSS_DATA_DIR`、ログインしている人の代わりは `RSS_DEV_USER`(組み込みサーバのときだけ効く)で渡す。
+開発とテストでは、PHP の組み込みサーバ(`php -S`)で動かす。データの置き場所は環境変数 `OWN_READER_DATA_DIR`、ログインしている人の代わりは `OWN_READER_DEV_USER`(組み込みサーバのときだけ効く)で渡す。
 
 ## ディレクトリ構成
 
 ```
-rss/
+own_reader/
   docs/           要件と設計
   web/            フロントエンド(Vite)
   api/            PHP(api.php, lib/*.php)
@@ -253,5 +280,5 @@ rss/
   - 無害化(スクリプト、イベント属性、`javascript:` の URL、SVG など)
 - `npm run test:web`:キーの名前の扱い、一覧の操作
 - `npm run test:e2e`:ビルドした画面をヘッドレス Chromium で操作する(Playwright は `~/work-misc/browser-check` のものを使う)。キー操作、危ない本文でスクリプトが動かないこと、設定画面、キーの割り当ての変更、ダークモード、狭い画面を確かめる。外部への通信(本文の画像、元の記事)は Playwright で横取りして返す
-- テストでは時刻を進めたいので、環境変数 `RSS_NOW`(Unix 秒)か `RSS_NOW_FILE`(それを書いたファイル)で「今」を決められる。効くのは CLI と組み込みサーバのときだけ
+- テストでは時刻を進めたいので、環境変数 `OWN_READER_NOW`(Unix 秒)か `OWN_READER_NOW_FILE`(それを書いたファイル)で「今」を決められる。効くのは CLI と組み込みサーバのときだけ
 - Node は 24(`.nvmrc`)。`nvm use` してから実行する

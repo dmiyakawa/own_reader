@@ -12,7 +12,7 @@ export function clampListWidth(w: number, appWidth: number = Infinity): number {
   return Math.round(Math.min(max, Math.max(LIST_WIDTH_BASE, w)))
 }
 
-const KEY = 'rss.listWidth'
+const KEY = 'own_reader.listWidth'
 
 export function loadListWidth(): number {
   try {
