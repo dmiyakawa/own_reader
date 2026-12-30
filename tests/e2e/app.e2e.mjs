@@ -493,6 +493,14 @@ try {
     await narrow.locator('.list-pane').waitFor()
     await narrow.locator('.list-head .back').click()
     await narrow.locator('.sidebar').waitFor()
+    // 共有から開いたときも、入力欄が見える
+    await narrow.goto(`${base}?add=${encodeURIComponent('https://example.com/shared')}`)
+    await narrow.locator('.bookmark-form input').waitFor()
+    assert.equal(await narrow.locator('.bookmark-form input').inputValue(), 'https://example.com/shared')
+    await narrow.screenshot({ path: join(shotDir, 'narrow-add.png') })
+    await narrow.goto(`${base}#/settings`)
+    await narrow.locator('.copyable', { hasText: `${base}?add=` }).scrollIntoViewIfNeeded()
+    await narrow.screenshot({ path: join(shotDir, 'narrow-shortcut.png') })
     await narrow.close()
   })
 

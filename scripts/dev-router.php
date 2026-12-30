@@ -33,6 +33,7 @@ if ($fixtures && preg_match('#^/fixtures/([\w.\-]+)$#', $path, $m)) {
     }
     $type = match (true) {
         str_ends_with($m[1], '.sjis.xml') => 'application/xml; charset=Shift_JIS',
+        str_ends_with($m[1], '.json') => 'application/json',
         str_ends_with($m[1], '.html') => 'text/html; charset=utf-8',
         str_ends_with($m[1], '.htm') => 'text/html',
         default => 'application/xml',

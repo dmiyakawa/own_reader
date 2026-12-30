@@ -123,6 +123,8 @@ cron(www-data、15 分ごと)
 - `articles` にフィードなしの記事として入れる(`is_bookmark = 1`)。一覧・本文・既読・要旨は記事と同じ処理を使う。古い記事の削除は `feed_id` のある記事だけが対象なので、ブックマークは消えない
 - ページの取得は `api/lib/page.php`。`og:title`・`title`、`og:description`・`description`、`og:site_name` を読む。要約は無害化して `content` に入れ、一覧の順は登録した時刻にする
 - 記事のページの URL はフィードから来ることもあるので、つながった相手の IP が公開のものでなければ、リクエストを送る前にやめる(`CURLOPT_PREREQFUNCTION`。転送のたびに確かめる)
+- X の投稿のページは JavaScript なしでは中身がないので、公式の oEmbed(`publish.x.com/oembed`、ログイン不要)で投稿文を読む。共有のときに付く `?s=` などは除いて登録する
+- iPhone の Safari は Web Share Target を使えないので、「ショートカット」アプリから `?add=<URL>` を開いてもらう(作り方は設定画面に出す)
 - ブックマークレットは `?add=<URL>` でアプリを開き、入力欄に入れるだけにする。開いただけで登録すると、他のサイトのリンクから勝手に登録できてしまうため
 
 ## 要旨(R13)

@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { api, ApiError, type Feed, type Settings, type Tree } from '../api'
 import { ACTIONS, conflicts, displayKey, keyName, type Action } from '../keys'
-import { bookmarkletFor, groupFeeds } from '../views'
+import { addUrlPrefix, bookmarkletFor, groupFeeds } from '../views'
 
 const props = defineProps<{ tree: Tree | null; settings: Settings }>()
 const emit = defineEmits<{ treeChanged: []; settingsChanged: [settings: Settings]; back: [] }>()
@@ -178,6 +178,7 @@ async function saveOpenrouterKey(key: string) {
   }
 }
 const bookmarklet = bookmarkletFor(location.href)
+const addPrefix = addUrlPrefix(location.href)
 
 // ---- キー ----
 const capturing = ref<Action | null>(null)
@@ -357,6 +358,16 @@ async function importOpml(ev: Event) {
       <h2>ブックマークレット</h2>
       <p class="muted">次のリンクをブラウザのブックマークバーへドラッグしておくと、見ているページの URL を入れた状態でこの画面を開けます。</p>
       <div class="row"><a class="button" :href="bookmarklet" @click.prevent>own_reader に追加</a></div>
+
+      <h2>iPhone の共有メニュー</h2>
+      <p class="muted">「ショートカット」アプリで次のショートカットを作ると、Safari や X の共有メニューから登録画面を開けます。</p>
+      <ol class="steps">
+        <li>新しいショートカットを作り、名前を「own_reader に追加」にする</li>
+        <li>詳細(ⓘ)で「共有シートに表示」をオンにし、受け取る種類を「URL」と「テキスト」にする</li>
+        <li>アクション「入力から URL を取得」を足し、入力を「ショートカットの入力」にする</li>
+        <li>アクション「URL エンコード」を足す</li>
+        <li>アクション「URL を開く」を足し、次の文字の直後に「URL エンコードされたテキスト」を入れる<br /><code class="copyable">{{ addPrefix }}</code></li>
+      </ol>
 
       <h2>キーの割り当て</h2>
       <p class="muted">「追加」を押してから、割り当てたいキーを押してください(<kbd>Esc</kbd> でやめる)。Ctrl・Alt・⌘ との組み合わせは使えません。</p>

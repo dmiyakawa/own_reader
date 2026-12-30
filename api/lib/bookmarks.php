@@ -10,6 +10,7 @@ declare(strict_types=1);
 function create_bookmark(array $data): Reply
 {
     $url = normalize_feed_url(req_string($data, 'url', 2000));
+    $url = x_post_url($url) ?? $url;
     $hash = sha1($url);
     $existing = find_bookmark($hash);
     if ($existing !== null) {
@@ -24,8 +25,9 @@ function create_bookmark(array $data): Reply
     }
     $host = (string)parse_url($url, PHP_URL_HOST);
     $description = $page['description'] ?? '';
-    $content = $description === '' ? ''
-        : sanitize_html('<p>' . htmlspecialchars($description, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '</p>', $url);
+    // X の投稿は、中のリンクを開けるように HTML のまま使う
+    $html = $page['html'] ?? ($description === '' ? '' : '<p>' . htmlspecialchars($description, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '</p>');
+    $content = sanitize_html($html, $url);
     $now = now_utc();
     $created = with_write_tx(function (PDO $pdo) use ($page, $url, $hash, $host, $content, $now) {
         // ページを取っている間に同じ URL が登録されていたら、何もしない

@@ -63,8 +63,8 @@ async function waitUntilUp(base: string, proc: ChildProcess): Promise<void> {
   throw new Error('php -S が起動しません')
 }
 
-/** extraEnv はサーバと cron に渡す環境変数の追加分 */
-export async function startServer(extraEnv: Record<string, string> = {}): Promise<ApiServer> {
+/** extraEnv はサーバと cron に渡す環境変数の追加分。envFor は、サーバの URL を使うもの */
+export async function startServer(extraEnv: Record<string, string> = {}, envFor: (base: string) => Record<string, string> = () => ({})): Promise<ApiServer> {
   const dataDir = mkdtempSync(join(tmpdir(), 'own_reader-test-'))
   const fixtureDir = join(dataDir, 'fixtures')
   mkdirSync(fixtureDir)
@@ -80,6 +80,7 @@ export async function startServer(extraEnv: Record<string, string> = {}): Promis
     // API の処理の中から同じサーバの /fixtures/ を取りに行くので、複数のワーカーで処理させる
     PHP_CLI_SERVER_WORKERS: '4',
     ...extraEnv,
+    ...envFor(`http://127.0.0.1:${port}`),
   }
   const proc = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', API_DIR, ROUTER], {
     env,

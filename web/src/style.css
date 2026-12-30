@@ -637,6 +637,12 @@ kbd {
   font-weight: 600;
 }
 
+/* 長押しで全体を選べるようにする */
+.settings .copyable {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
 /* キーの割り当て:キーと「×」を1つの枠にまとめ、枠どうしの間を空ける */
 .keychips {
   display: flex;
@@ -773,5 +779,10 @@ kbd {
 
   .settings {
     padding: 12px 14px 60px;
+  }
+
+  /* iOS の Safari は、16px より小さい入力欄を選ぶと画面を拡大する */
+  .bookmark-form input {
+    font-size: 16px;
   }
 }

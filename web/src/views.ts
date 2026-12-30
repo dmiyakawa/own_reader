@@ -96,8 +96,12 @@ export function bookmarkFromQuery(search: string): string | null {
   return url !== null && /^https?:\/\//i.test(url) ? url : null
 }
 
+/** この後ろに、登録したい URL をエンコードして付けて開く */
+export function addUrlPrefix(appUrl: string): string {
+  return appUrl.replace(/[?#].*$/, '') + '?add='
+}
+
 /** 今見ているページをこのアプリで開くブックマークレット */
 export function bookmarkletFor(appUrl: string): string {
-  const base = appUrl.replace(/[?#].*$/, '')
-  return `javascript:void(window.open(${JSON.stringify(base + '?add=')}+encodeURIComponent(location.href)))`
+  return `javascript:void(window.open(${JSON.stringify(addUrlPrefix(appUrl))}+encodeURIComponent(location.href)))`
 }

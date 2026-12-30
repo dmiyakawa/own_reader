@@ -29,7 +29,7 @@ beforeAll(async () => {
   })
   await new Promise<void>((r) => ai.listen(0, '127.0.0.1', r))
   const port = (ai.address() as AddressInfo).port
-  s = await startServer({ OWN_READER_ALLOW_PRIVATE: '1', OWN_READER_OPENROUTER_URL: `http://127.0.0.1:${port}/chat` })
+  s = await startServer({ OWN_READER_ALLOW_PRIVATE: '1', OWN_READER_OPENROUTER_URL: `http://127.0.0.1:${port}/chat` }, (base) => ({ OWN_READER_OEMBED_URL: `${base}/fixtures/oembed.json` }))
 })
 afterAll(async () => {
   await s.stop()
@@ -77,6 +77,24 @@ describe('ブックマーク', () => {
     expect(r.json.warning).toContain('404')
     expect((await s.call('POST', 'bookmarks', { url: 'javascript://x/%0aalert(1)' })).status).toBe(400)
     expect((await s.call('POST', 'bookmarks', { url: 'file:///etc/passwd' })).status).toBe(400)
+  })
+
+  it('X の投稿は oEmbed で読み、共有のときに付くクエリを除いて重複を防ぐ', async () => {
+    s.fixture('oembed.json', JSON.stringify({
+      author_name: '投稿者',
+      html: '<blockquote class="twitter-tweet"><p lang="ja">一行目<br>二行目 <a href="https://t.co/abc">https://t.co/abc</a><script>x()</script></p>&mdash; 投稿者 (@a) <a href="https://x.com/a/status/1">日付</a></blockquote>',
+    }))
+    const r = await s.call('POST', 'bookmarks', { url: 'https://x.com/a/status/123?s=46&t=xyz' })
+    expect(r.json).toMatchObject({ url: 'https://x.com/a/status/123', title: '投稿者: 一行目 二行目 https://t.co/abc', feed_title: 'X', author: '投稿者', warning: null })
+    expect(r.json.content).toContain('href="https://t.co/abc"')
+    expect(r.json.content).not.toMatch(/<script|日付/)
+    const again = await s.call('POST', 'bookmarks', { url: 'https://twitter.com/a/status/123?s=20' })
+    expect(again.json).toMatchObject({ created: false, id: r.json.id })
+
+    // 消された投稿など、読めないときも URL は登録する
+    s.fixture('oembed.json', '{"error":"x"}')
+    const gone = await s.call('POST', 'bookmarks', { url: 'https://x.com/a/status/404' })
+    expect(gone.json).toMatchObject({ created: true, title: 'https://x.com/a/status/404', warning: 'X の投稿を読めません' })
   })
 
   it('古い記事の削除では消えず、自分で消せる。フィードの記事はこの API では消せない', async () => {
